@@ -62,6 +62,9 @@
     const LEFT_COLOR = '#F00A0A';   // red
     const RIGHT_COLOR = '#00F732';  // green
     const BALL_COLOR = '#ffffff';   // white
+    const POWERUP_SIZE = 26;
+    const POWERUP_COLOR = '#FFFF00';  // yellow
+    const POWERUP_EVERY = 5000;   // milliseconds between boxes (1000 = 1 second)
 
     // =====================================================
     // SETUP
@@ -75,6 +78,8 @@
     // 'start' = title screen, 'playing' = game is on, 'over' = someone won
     let state = 'start';
     let vsComputer = false;          // true if right paddle is controlled by the computer
+    const powerup = { x: 0, y: 0, active: false };  // the ⚡ box
+    let nextPowerupTime = 0;                         // when the next box appears
     let winnerText = '';
     let winnerColor = '#fff';
 
@@ -109,6 +114,8 @@
       left.y = right.y = H / 2 - PADDLE_HEIGHT / 2;
       resetBall(Math.random() < 0.5 ? -1 : 1);
       state = 'playing';
+            powerup.active = false;
+      nextPowerupTime = Date.now() + POWERUP_EVERY;
     }
 
     // =====================================================
@@ -181,6 +188,23 @@
       // --- Bounce off the paddles ---
       if (ball.vx < 0 && touches(left)) bounceOff(left, 1);
       if (ball.vx > 0 && touches(right)) bounceOff(right, -1);
+      
+      // --- Power-up ---
+      // time for a new box?
+      if (!powerup.active && Date.now() > nextPowerupTime) {
+        powerup.x = W / 2 - POWERUP_SIZE / 2;            // in the middle
+        powerup.y = Math.random() * (H - POWERUP_SIZE);  // random height
+        powerup.active = true;
+      }
+      // did the ball hit the box? TURBO!
+      if (powerup.active && touchesPowerup()) {
+        const speed = Math.hypot(ball.vx, ball.vy);
+        const boost = Math.min(1.5, BALL_MAX_SPEED / speed);  // never faster than the max speed
+        ball.vx *= boost;
+        ball.vy *= boost;
+        powerup.active = false;
+        nextPowerupTime = Date.now() + POWERUP_EVERY;
+      }
 
       // --- Did someone score? ---
       if (ball.x + BALL_SIZE < 0) {          // ball went past the left paddle
@@ -201,6 +225,14 @@
              ball.x + BALL_SIZE > paddle.x &&
              ball.y < paddle.y + PADDLE_HEIGHT &&
              ball.y + BALL_SIZE > paddle.y;
+    }
+
+    // true if the ball overlaps the power-up box
+    function touchesPowerup() {
+      return ball.x < powerup.x + POWERUP_SIZE &&
+             ball.x + BALL_SIZE > powerup.x &&
+             ball.y < powerup.y + POWERUP_SIZE &&
+             ball.y + BALL_SIZE > powerup.y;
     }
 
     // Send the ball back. direction: 1 = to the right, -1 = to the left
@@ -287,6 +319,14 @@
         glow(BALL_COLOR, 25);
         ctx.fillStyle = BALL_COLOR;
         ctx.fillRect(ball.x, ball.y, BALL_SIZE, BALL_SIZE);
+      }
+
+      // power-up box
+      if (state === 'playing' && powerup.active) {
+        glow(POWERUP_COLOR, 25);
+        ctx.fillStyle = POWERUP_COLOR;
+        ctx.fillRect(powerup.x, powerup.y, POWERUP_SIZE, POWERUP_SIZE);
+        drawText('⚡', powerup.x + POWERUP_SIZE / 2, powerup.y + POWERUP_SIZE - 6, 16, '#000');
       }
 
       // blinking text: visible half of every second
