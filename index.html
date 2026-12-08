@@ -116,6 +116,26 @@
       state = 'playing';
             powerup.active = false;
       nextPowerupTime = Date.now() + POWERUP_EVERY;
+      if (!audio) audio = new AudioContext();   // browsers only allow sound after a key press
+    }
+
+    // =====================================================
+    // SOUND
+    // =====================================================
+    let audio = null;   // the sound system, created when the game starts
+
+    // play a short retro "beep". freq = pitch (high = thin sound), length = seconds
+    function beep(freq, length) {
+      if (!audio) return;
+      const osc = audio.createOscillator();
+      const gain = audio.createGain();
+      osc.type = 'square';                 // 8-bit style sound
+      osc.frequency.value = freq;
+      gain.gain.setValueAtTime(0.1, audio.currentTime);   // volume
+      gain.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + length);   // fade out
+      osc.connect(gain).connect(audio.destination);
+      osc.start();
+      osc.stop(audio.currentTime + length);
     }
 
     // =====================================================
@@ -179,10 +199,12 @@
       if (ball.y < 0) {
         ball.y = 0;
         ball.vy = -ball.vy;
+        beep(350, 0.05);   // wall sound
       }
       if (ball.y + BALL_SIZE > H) {
         ball.y = H - BALL_SIZE;
         ball.vy = -ball.vy;
+        beep(350, 0.05);   // wall sound
       }
 
       // --- Bounce off the paddles ---
@@ -204,16 +226,19 @@
         ball.vy *= boost;
         powerup.active = false;
         nextPowerupTime = Date.now() + POWERUP_EVERY;
+        beep(1200, 0.25);   // TURBO sound
       }
 
       // --- Did someone score? ---
       if (ball.x + BALL_SIZE < 0) {          // ball went past the left paddle
         right.score++;
+        beep(180, 0.3);   // point sound
         checkWinner();
         resetBall(-1);
       }
       if (ball.x > W) {                      // ball went past the right paddle
         left.score++;
+        beep(180, 0.3);   // point sound
         checkWinner();
         resetBall(1);
       }
@@ -253,6 +278,7 @@
 
       // move the ball out of the paddle so it doesn't get stuck inside
       ball.x = direction === 1 ? paddle.x + PADDLE_WIDTH : paddle.x - BALL_SIZE;
+      beep(650, 0.08);   // paddle hit sound
     }
 
     function checkWinner() {
