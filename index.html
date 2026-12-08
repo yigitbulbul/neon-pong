@@ -80,6 +80,18 @@
     let vsComputer = false;          // true if right paddle is controlled by the computer
     const powerup = { x: 0, y: 0, active: false };  // the ⚡ box
     let nextPowerupTime = 0;                         // when the next box appears
+
+    // match counter, saved in the browser so it stays after closing the page
+    const wins = JSON.parse(localStorage.getItem('dingdongWins')) || { left: 0, right: 0, computer: 0 };
+
+    function saveWins() {
+      localStorage.setItem('dingdongWins', JSON.stringify(wins));
+    }
+
+    function winsText() {
+      return 'WINS  Left: ' + wins.left + '   Right: ' + wins.right + '   CPU: ' + wins.computer;
+    }
+    
     let winnerText = '';
     let winnerColor = '#fff';
 
@@ -286,10 +298,15 @@
         state = 'over';
         winnerText = 'LEFT PLAYER WINS!';
         winnerColor = LEFT_COLOR;
+        wins.left++;   // the left player won
+        saveWins();
       } else if (right.score >= WIN_SCORE) {
         state = 'over';
         winnerText = vsComputer ? 'COMPUTER WINS!' : 'RIGHT PLAYER WINS!';
         winnerColor = RIGHT_COLOR;
+        if (vsComputer) wins.computer++;   // the computer won
+        else wins.right++;            // the right player won
+        saveWins();
       }
     }
 
@@ -365,6 +382,7 @@
         if (blinkOn) drawText('Press Space to start', W / 2, H / 2 + 40, 16, '#fff');
         drawText('Press 1 to play vs computer', W / 2, H / 2 + 60, 12, '#fff');
         drawText('First to ' + WIN_SCORE + ' wins', W / 2, H / 2 + 90, 10, '#888');
+        drawText(winsText(), W / 2, H - 30, 10, '#888');
       }
 
       // winner screen
@@ -373,6 +391,7 @@
         drawText(winnerText, W / 2, H / 2 - 20, 32, winnerColor);
         drawText(left.score + ' - ' + right.score, W / 2, H / 2 + 30, 20, '#fff');
         if (blinkOn) drawText('Press Space to play again', W / 2, H / 2 + 80, 14, '#fff');
+        drawText(winsText(), W / 2, H - 30, 10, '#888');
       }
     }
 
