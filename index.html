@@ -57,6 +57,7 @@
     const BALL_START_SPEED = 4;     // ball speed at the start of each point
     const BALL_SPEEDUP = 1.07;      // speed is multiplied by this on every paddle hit
     const BALL_MAX_SPEED = 18;      // the ball never goes faster than this
+    const COMPUTER_SPEED = 3.5;       // how fast the computer-controlled paddle moves
 
     const LEFT_COLOR = '#F00A0A';   // red
     const RIGHT_COLOR = '#00F732';  // green
@@ -73,6 +74,7 @@
     // The game is always in one of 3 states:
     // 'start' = title screen, 'playing' = game is on, 'over' = someone won
     let state = 'start';
+    let vsComputer = false;          // true if right paddle is controlled by the computer
     let winnerText = '';
     let winnerColor = '#fff';
 
@@ -122,7 +124,14 @@
       if (['ArrowUp', 'ArrowDown', 'Space'].includes(e.code)) e.preventDefault();
 
       // Space starts the game (or restarts it after someone wins)
-      if (e.code === 'Space' && state !== 'playing') startGame();
+      if (e.code === 'Space' && state !== 'playing') {
+        vsComputer = false;
+        startGame();
+      }
+      if (e.code === 'Digit1' && state !== 'playing') {
+        vsComputer = true;
+        startGame();
+      }
     });
 
     document.addEventListener('keyup', (e) => {
@@ -139,8 +148,17 @@
       // --- Move the paddles ---
       if (keys['KeyW']) left.y -= PADDLE_SPEED * dt;
       if (keys['KeyS']) left.y += PADDLE_SPEED * dt;
-      if (keys['ArrowUp']) right.y -= PADDLE_SPEED * dt;
-      if (keys['ArrowDown']) right.y += PADDLE_SPEED * dt;
+      if (vsComputer) {
+        const paddleMiddle = right.y + PADDLE_HEIGHT / 2;
+        const ballMiddle = ball.y + BALL_SIZE / 2;
+              if (ball.vx > 0) {   // only move when the ball is coming toward the computer
+                  if (ballMiddle < paddleMiddle) right.y -= COMPUTER_SPEED * dt;
+                  if (ballMiddle > paddleMiddle) right.y += COMPUTER_SPEED * dt;
+                }
+      } else {
+        if (keys['ArrowUp']) right.y -= PADDLE_SPEED * dt;
+        if (keys['ArrowDown']) right.y += PADDLE_SPEED * dt;
+      }
 
       // keep the paddles inside the screen
       left.y = Math.max(0, Math.min(H - PADDLE_HEIGHT, left.y));
@@ -212,7 +230,7 @@
         winnerColor = LEFT_COLOR;
       } else if (right.score >= WIN_SCORE) {
         state = 'over';
-        winnerText = 'RIGHT PLAYER WINS!';
+        winnerText = vsComputer ? 'COMPUTER WINS!' : 'RIGHT PLAYER WINS!';
         winnerColor = RIGHT_COLOR;
       }
     }
@@ -279,6 +297,7 @@
         dimScreen();
         drawText('DING DONG', W / 2, H / 2 - 30, 48, RIGHT_COLOR);
         if (blinkOn) drawText('Press Space to start', W / 2, H / 2 + 40, 16, '#fff');
+        drawText('Press 1 to play vs computer', W / 2, H / 2 + 60, 12, '#fff');
         drawText('First to ' + WIN_SCORE + ' wins', W / 2, H / 2 + 90, 10, '#888');
       }
 
