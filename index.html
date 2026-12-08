@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Neon Pong</title>
+  <!-- Pixel-style font from Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+  <style>
+    /* ===== Page style ===== */
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: #000;
+      color: #fff;
+      font-family: 'Press Start 2P', monospace;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* The game screen */
+    canvas {
+      background: #000;
+      border: 3px solid #00f0ff;
+      box-shadow: 0 0 25px #00f0ff;
+      max-width: 95vw;   /* shrink on small screens */
+      height: auto;
+    }
+
+    .controls {
+      margin-top: 18px;
+      font-size: 10px;
+      color: #777;
+      text-align: center;
+      line-height: 2;
+    }
+  </style>
+</head>
+<body>
+
+  <canvas id="game" width="800" height="500"></canvas>
+  <p class="controls">Left player: W / S &nbsp;&nbsp;|&nbsp;&nbsp; Right player: ↑ / ↓</p>
+
+  <script>
+    // =====================================================
+    // SETTINGS — try changing these numbers and colors!
+    // =====================================================
+    const WIN_SCORE = 7;            // points needed to win
+    const PADDLE_WIDTH = 12;
+    const PADDLE_HEIGHT = 90;
+    const PADDLE_SPEED = 7;         // how fast paddles move
+    const BALL_SIZE = 12;
+    const BALL_START_SPEED = 5;     // ball speed at the start of each point
+    const BALL_SPEEDUP = 1.07;      // speed is multiplied by this on every paddle hit
+    const BALL_MAX_SPEED = 15;      // the ball never goes faster than this
+
+    const LEFT_COLOR = '#ff2bd6';   // pink
+    const RIGHT_COLOR = '#00f0ff';  // cyan
+    const BALL_COLOR = '#fff200';   // yellow
+
+    // =====================================================
+    // SETUP
+    // =====================================================
+    const canvas = document.getElementById('game');
+    const ctx = canvas.getContext('2d');
+    const W = canvas.width;
+    const H = canvas.height;
+
+    // The game is always in one of 3 states:
+    // 'start' = title screen, 'playing' = game is on, 'over' = someone won
+    let state = 'start';
+    let winnerText = '';
+    let winnerColor = '#fff';
+
+    // The two paddles
+    const left = {
+      x: 30,
+      y: H / 2 - PADDLE_HEIGHT / 2,
+      score: 0,
+    };
+    const right = {
+      x: W - 30 - PADDLE_WIDTH,
+      y: H / 2 - PADDLE_HEIGHT / 2,
+      score: 0,
+    };
+
+    // The ball: position (x, y) and velocity (vx, vy)
+    const ball = { x: 0, y: 0, vx: 0, vy: 0 };
+
+    // Put the ball in the middle and send it left (-1) or right (1)
+    function resetBall(direction) {
+      ball.x = W / 2 - BALL_SIZE / 2;
+      ball.y = H / 2 - BALL_SIZE / 2;
+      // random angle between -30 and +30 degrees, so every serve is a bit different
+      const angle = (Math.random() * 60 - 30) * Math.PI / 180;
+      ball.vx = direction * BALL_START_SPEED * Math.cos(angle);
+      ball.vy = BALL_START_SPEED * Math.sin(angle);
+    }
+
+    function startGame() {
+      left.score = 0;
+      right.score = 0;
+      left.y = right.y = H / 2 - PADDLE_HEIGHT / 2;
+      resetBall(Math.random() < 0.5 ? -1 : 1);
+      state = 'playing';
+    }
+
+    // =====================================================
+    // KEYBOARD
+    // =====================================================
+    // keys['KeyW'] is true while W is held down, and so on
+    const keys = {};
+
+    document.addEventListener('keydown', (e) => {
+      keys[e.code] = true;
+
+      // stop the arrow keys and space from scrolling the page
+      if (['ArrowUp', 'ArrowDown', 'Space'].includes(e.code)) e.preventDefault();
+
+      // Space starts the game (or restarts it after someone wins)
+      if (e.code === 'Space' && state !== 'playing') startGame();
+    });
+
+    document.addEventListener('keyup', (e) => {
+      keys[e.code] = false;
+    });
+
+    // =====================================================
+    // UPDATE — moves everything a tiny bit, every frame
+    // =====================================================
+    // dt = 1 on a normal 60 FPS screen, so the game runs at the same speed on fast screens too
+    function update(dt) {
+      if (state !== 'playing') return;
+
+      // --- Move the paddles ---
+      if (keys['KeyW']) left.y -= PADDLE_SPEED * dt;
+      if (keys['KeyS']) left.y += PADDLE_SPEED * dt;
+      if (keys['ArrowUp']) right.y -= PADDLE_SPEED * dt;
+      if (keys['ArrowDown']) right.y += PADDLE_SPEED * dt;
+
+      // keep the paddles inside the screen
+      left.y = Math.max(0, Math.min(H - PADDLE_HEIGHT, left.y));
+      right.y = Math.max(0, Math.min(H - PADDLE_HEIGHT, right.y));
+
+      // --- Move the ball ---
+      ball.x += ball.vx * dt;
+      ball.y += ball.vy * dt;
+
+      // --- Bounce off the top and bottom walls ---
+      if (ball.y < 0) {
+        ball.y = 0;
+        ball.vy = -ball.vy;
+      }
+      if (ball.y + BALL_SIZE > H) {
+        ball.y = H - BALL_SIZE;
+        ball.vy = -ball.vy;
+      }
+
+      // --- Bounce off the paddles ---
+      if (ball.vx < 0 && touches(left)) bounceOff(left, 1);
+      if (ball.vx > 0 && touches(right)) bounceOff(right, -1);
+
+      // --- Did someone score? ---
+      if (ball.x + BALL_SIZE < 0) {          // ball went past the left paddle
+        right.score++;
+        checkWinner();
+        resetBall(-1);
+      }
+      if (ball.x > W) {                      // ball went past the right paddle
+        left.score++;
+        checkWinner();
+        resetBall(1);
+      }
+    }
+
+    // true if the ball overlaps this paddle (rectangle vs rectangle)
+    function touches(paddle) {
+      return ball.x < paddle.x + PADDLE_WIDTH &&
+             ball.x + BALL_SIZE > paddle.x &&
+             ball.y < paddle.y + PADDLE_HEIGHT &&
+             ball.y + BALL_SIZE > paddle.y;
+    }
+
+    // Send the ball back. direction: 1 = to the right, -1 = to the left
+    function bounceOff(paddle, direction) {
+      // Where did it hit? -1 = top edge, 0 = middle, 1 = bottom edge
+      const paddleCenter = paddle.y + PADDLE_HEIGHT / 2;
+      const ballCenter = ball.y + BALL_SIZE / 2;
+      const hit = (ballCenter - paddleCenter) / (PADDLE_HEIGHT / 2);
+
+      // Hitting near the edges sends the ball off at a steeper angle (up to 60°)
+      const angle = Math.max(-1, Math.min(1, hit)) * 60 * Math.PI / 180;
+
+      // A little faster every hit, but not faster than the max
+      const speed = Math.min(Math.hypot(ball.vx, ball.vy) * BALL_SPEEDUP, BALL_MAX_SPEED);
+
+      ball.vx = direction * speed * Math.cos(angle);
+      ball.vy = speed * Math.sin(angle);
+
+      // move the ball out of the paddle so it doesn't get stuck inside
+      ball.x = direction === 1 ? paddle.x + PADDLE_WIDTH : paddle.x - BALL_SIZE;
+    }
+
+    function checkWinner() {
+      if (left.score >= WIN_SCORE) {
+        state = 'over';
+        winnerText = 'LEFT PLAYER WINS!';
+        winnerColor = LEFT_COLOR;
+      } else if (right.score >= WIN_SCORE) {
+        state = 'over';
+        winnerText = 'RIGHT PLAYER WINS!';
+        winnerColor = RIGHT_COLOR;
+      }
+    }
+
+    // =====================================================
+    // DRAW — paints the whole screen, every frame
+    // =====================================================
+
+    // Draw something with a neon glow
+    function glow(color, blur) {
+      ctx.shadowColor = color;
+      ctx.shadowBlur = blur;
+    }
+
+    function drawText(text, x, y, size, color) {
+      ctx.font = size + 'px "Press Start 2P", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = color;
+      glow(color, 15);
+      ctx.fillText(text, x, y);
+    }
+
+    function draw() {
+      // black background
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = '#000';
+      ctx.fillRect(0, 0, W, H);
+
+      // dashed line in the middle
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+      ctx.lineWidth = 4;
+      ctx.setLineDash([14, 16]);
+      ctx.beginPath();
+      ctx.moveTo(W / 2, 0);
+      ctx.lineTo(W / 2, H);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // scores
+      drawText(left.score, W / 4, 80, 48, LEFT_COLOR);
+      drawText(right.score, W * 3 / 4, 80, 48, RIGHT_COLOR);
+
+      // paddles
+      glow(LEFT_COLOR, 25);
+      ctx.fillStyle = LEFT_COLOR;
+      ctx.fillRect(left.x, left.y, PADDLE_WIDTH, PADDLE_HEIGHT);
+
+      glow(RIGHT_COLOR, 25);
+      ctx.fillStyle = RIGHT_COLOR;
+      ctx.fillRect(right.x, right.y, PADDLE_WIDTH, PADDLE_HEIGHT);
+
+      // ball (a square, for that retro look)
+      if (state === 'playing') {
+        glow(BALL_COLOR, 25);
+        ctx.fillStyle = BALL_COLOR;
+        ctx.fillRect(ball.x, ball.y, BALL_SIZE, BALL_SIZE);
+      }
+
+      // blinking text: visible half of every second
+      const blinkOn = Math.floor(Date.now() / 500) % 2 === 0;
+
+      // start screen
+      if (state === 'start') {
+        dimScreen();
+        drawText('NEON PONG', W / 2, H / 2 - 30, 48, RIGHT_COLOR);
+        if (blinkOn) drawText('Press Space to start', W / 2, H / 2 + 40, 16, '#fff');
+        drawText('First to ' + WIN_SCORE + ' wins', W / 2, H / 2 + 90, 10, '#888');
+      }
+
+      // winner screen
+      if (state === 'over') {
+        dimScreen();
+        drawText(winnerText, W / 2, H / 2 - 20, 32, winnerColor);
+        drawText(left.score + ' - ' + right.score, W / 2, H / 2 + 30, 20, '#fff');
+        if (blinkOn) drawText('Press Space to play again', W / 2, H / 2 + 80, 14, '#fff');
+      }
+    }
+
+    // darken the game behind the start / winner text
+    function dimScreen() {
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
+      ctx.fillRect(0, 0, W, H);
+    }
+
+    // =====================================================
+    // GAME LOOP — runs about 60 times per second
+    // =====================================================
+    let lastTime = performance.now();
+
+    function loop(now) {
+      // how many "60 FPS frames" passed since last time (max 3, in case the tab was hidden)
+      const dt = Math.min((now - lastTime) / (1000 / 60), 3);
+      lastTime = now;
+
+      update(dt);
+      draw();
+      requestAnimationFrame(loop);
+    }
+
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
